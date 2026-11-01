@@ -1,0 +1,18 @@
+# Entornos virtuales y cache de Python
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Variables de entorno con credenciales locales
+.env
+
+# Base de datos local autogenerada y respaldos temporales
+database/*.db
+database/*.db-journal
+*.bak
+*.tmp
+.DS_Store
+Thumbs.db
