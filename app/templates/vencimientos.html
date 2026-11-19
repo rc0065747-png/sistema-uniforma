@@ -629,7 +629,7 @@ table.clean-table tr.selected-row td {
                 <section class="step-card" style="border-top: 4px solid #2563EB;">
                     <div class="step-card-title" style="color: #1E3A8A;">1. Registrar llegada de producto nuevo o actualizar existencias en inventario</div>
                     <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
-                        Ingrese los datos de la prenda que llegó al almacén. Si el modelo y talla ya existen en el catálogo, se sumará la cantidad recibida a las existencias actuales; si es un producto nuevo, se dará de alta automáticamente en la base de datos.
+                        Ingrese los datos de la prenda que llegó al almacén. Si el modelo y talla ya existen en el catálogo, se sumará la cantidad recibida a las existencias actuales; si es un producto nuevo, se agregará automáticamente al inventario.
                     </p>
 
                     <form action="/vencimientos" method="post">
@@ -666,13 +666,13 @@ table.clean-table tr.selected-row td {
                         </div>
 
                         <div class="btn-row">
-                            <button type="submit" class="btn btn-blue">Guardar producto y actualizar existencias en BD</button>
+                            <button type="submit" class="btn btn-blue">Guardar producto y actualizar existencias</button>
                             <a href="/vencimientos?user_id={{ usuario_activo.id_usuario }}" class="btn btn-outline">Limpiar campos</a>
                         </div>
                     </form>
 
                     <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid #E2E8F0;">
-                        <div style="font-size: 12.5px; font-weight: 700; color: var(--navy); margin-bottom: 8px;">Catálogo e inventario actual en Base de Datos (Tabla PRENDA)</div>
+                        <div style="font-size: 12.5px; font-weight: 700; color: var(--navy); margin-bottom: 8px;">Catálogo e inventario actual</div>
                         <table class="clean-table">
                             <thead>
                                 <tr>

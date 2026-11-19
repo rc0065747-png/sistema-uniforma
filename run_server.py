@@ -187,6 +187,8 @@ def render_registrar_apartado(
         if p["talla"] not in tallas_unicas:
             tallas_unicas.append(p["talla"])
 
+    if not prendas:
+        prendas = [{"id_prenda": 0, "modelo": "Sin prendas registradas", "talla": "M", "precio": 0.0, "existencia": 0, "apartadas": 0, "anticipo_minimo": 0.0, "fecha_estimada": None}]
     prenda_actual = prendas[0]
     if modelo_q:
         exacta = next((p for p in prendas if p["modelo"] == modelo_q and (not talla_q or p["talla"] == talla_q)), None)
@@ -688,7 +690,7 @@ def render_vencimientos(
             <section class="step-card" style="border-top: 4px solid #2563EB;">
                 <div class="step-card-title" style="color: #1E3A8A;">1. Registrar llegada de producto nuevo o actualizar existencias en inventario</div>
                 <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
-                    Ingrese los datos de la prenda que llegó al almacén. Si el modelo y talla ya existen en el catálogo, se sumará la cantidad recibida a las existencias actuales; si es un producto nuevo, se dará de alta automáticamente en la base de datos.
+                    Ingrese los datos de la prenda que llegó al almacén. Si el modelo y talla ya existen en el catálogo, se sumará la cantidad recibida a las existencias actuales; si es un producto nuevo, se agregará automáticamente al inventario.
                 </p>
                 <form action="/vencimientos" method="post">
                     <input type="hidden" name="user_id" value="{uid}">
@@ -713,13 +715,13 @@ def render_vencimientos(
                         </div>
                     </div>
                     <div class="btn-row">
-                        <button type="submit" class="btn btn-blue">Guardar producto y actualizar existencias en BD</button>
+                        <button type="submit" class="btn btn-blue">Guardar producto y actualizar existencias</button>
                         <a href="/vencimientos?user_id={uid}" class="btn btn-outline">Limpiar campos</a>
                     </div>
                 </form>
 
                 <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid #E2E8F0;">
-                    <div style="font-size: 12.5px; font-weight: 700; color: var(--navy); margin-bottom: 8px;">Catálogo e inventario actual en Base de Datos (Tabla PRENDA)</div>
+                    <div style="font-size: 12.5px; font-weight: 700; color: var(--navy); margin-bottom: 8px;">Catálogo e inventario actual</div>
                     <table class="clean-table">
                         <thead>
                             <tr><th>ID</th><th>Modelo de prenda</th><th>Talla</th><th>Precio unitario</th><th>Existencia disponible</th><th>Apartadas</th></tr>
@@ -1168,7 +1170,7 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
                         db.commit()
                         exito = {
                             "titulo": "Entrada de mercancía registrada y existencias actualizadas",
-                            "detalle": f"Se sumaron +{cantidad_in} unidades a '{existente['modelo']} (Talla {talla_in})' (ID #{id_prenda_dest}). Existencia disponible actual: {nuevo_stock} unidades. Se registró la entrada #{nuevo_id_entrada} en ENTRADA_MERCANCIA.",
+                            "detalle": f"Se sumaron +{cantidad_in} unidades a '{existente['modelo']} (Talla {talla_in})'. Existencia disponible actual: {nuevo_stock} unidades (folio de entrada #{nuevo_id_entrada}).",
                         }
                     else:
                         id_prenda_dest = int(
@@ -1188,7 +1190,7 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
                         db.commit()
                         exito = {
                             "titulo": "Producto nuevo agregado al catálogo y existencias actualizadas",
-                            "detalle": f"Se dio de alta el producto '{modelo_in} (Talla {talla_in})' con ID #{id_prenda_dest}, precio ${precio_in:.2f} y {cantidad_in} unidades disponibles en la tabla PRENDA, además del registro de entrada #{nuevo_id_entrada} en ENTRADA_MERCANCIA.",
+                            "detalle": f"Se agregó el producto '{modelo_in} (Talla {talla_in})' con precio ${precio_in:.2f} y {cantidad_in} unidades disponibles (folio de entrada #{nuevo_id_entrada}).",
                         }
 
                     self._send_html(
