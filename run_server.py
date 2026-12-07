@@ -1,5 +1,5 @@
 """
-Servidor Web Autónomo del Sistema Uniforma (Equipo 16) — Cero Dependencias Externas para Arrancar:
+Servidor Web Autónomo del Sistema Uniforma (Equipo 21) — Cero Dependencias Externas para Arrancar:
 - No requiere instalar Jinja2 ni python-dotenv para encender; funciona con Python estándar en Windows 10/11 (incluso Python 3.15).
 - Pantalla 0 (/ o /login): Iniciar sesión y validar rol contra USUARIO (incluye 101 Carlos Méndez Vendedor, 123 richi Gerente y 201 Laura Torres Gerente).
 - Pantalla 1 (/registrar-apartado): Consultar disponibilidad, validar anticipo del 50% y registrar apartado o pedido especial.
@@ -995,6 +995,22 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
 
                 precio_actual = float(prenda["precio"])
                 minimo_50 = float(calcular_anticipo_minimo(precio_actual))
+                if Decimal(str(monto_anticipo)) > Decimal(str(precio_actual)):
+                    err = {
+                        "titulo": "Anticipo excede el precio pactado",
+                        "detalle": f"El anticipo ingresado (${monto_anticipo:.2f}) no puede superar el precio de la prenda (${precio_actual:.2f}). Ajuste el monto e intente nuevamente.",
+                    }
+                    self._send_html(
+                        render_registrar_apartado(
+                            user_id,
+                            modelo_q=prenda["modelo"],
+                            talla_q=prenda["talla"],
+                            msg_error=err,
+                            form_data=form,
+                        )
+                    )
+                    return
+
                 if Decimal(str(monto_anticipo)) < Decimal(str(minimo_50)):
                     err = {
                         "titulo": "Anticipo insuficiente",

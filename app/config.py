@@ -17,7 +17,7 @@ except Exception:
                 os.environ.setdefault(k.strip(), v.strip())
 
 APP_NAME = "Sistema Uniforma"
-APP_VERSION = "v1.1.0-E1"
+APP_VERSION = "v1.3.0-E3"
 APP_HOST = os.getenv("APP_HOST", "127.0.0.1")
 APP_PORT = int(os.getenv("APP_PORT", "8000"))
 DEFAULT_USER_ID = int(os.getenv("DEFAULT_USER_ID", "101"))

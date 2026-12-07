@@ -1,4 +1,4 @@
-# Matriz de Trazabilidad de Requisitos Funcionales (RF-01 a RF-15) — Sistema Uniforma (Equipo 16)
+# Matriz de Trazabilidad de Requisitos Funcionales (RF-01 a RF-15) — Sistema Uniforma (Equipo 21)
 
 | ID RF | Requisito Funcional (Unidad 2) | Caso de Uso | Estado en U3-E2 | Pantalla / Módulo Implementado |
 | :--- | :--- | :--- | :--- | :--- |

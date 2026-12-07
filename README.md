@@ -1,7 +1,7 @@
 # Sistema Uniforma: Control de Inventario y Seguimiento de Apartados
 
-**Ingeniería de Software · Unidad 3 - Evidencia 1 (U3-E1)**
-- **Equipo:** 16
+**Ingeniería de Software · Unidad 4 - Evidencia 3 (U4-E3 · Versión v1.3.0-E3)**
+- **Equipo:** 21 (antes 16)
 - **Integrante:** Ricardo Uriel Mejía Cortez
 - **Grupo:** Ago-Dic 2026
 
@@ -40,3 +40,11 @@ Aplicación web local desarrollada en Python con base de datos relacional en Ter
 | :--- | :--- | :--- | :--- |
 | `101` | Carlos Méndez | `Vendedor` | Acceso a *Registrar apartado* y *Liquidar y entregar*. |
 | `201` | Laura Torres | `Gerente` | Acceso total, incluyendo *Alta de producto nuevo / entrada de mercancía* y *Cancelación de vencimientos* en `/vencimientos`. |
+
+## 4. Correcciones y Mejoras Aplicadas en U4-E3 (`v1.3.0-E3`)
+- **DEF-04 (Crítica):** Sesión autenticada en servidor mediante cookie `HttpOnly` (`uniforma_session`), eliminando la confianza en `user_id` por URL o formulario y redirigiendo a `/login` sin sesión activa.
+- **DEF-01 (Alta):** Reemplazo de fechas fijas por `date.today()` y cálculo real de `fecha_limite = hoy + 30 días` en apartados, pagos de liquidación y entradas de mercancía.
+- **DEF-02 (Alta):** Cálculo dinámico de apartados vencidos y días de exceso en `/vencimientos` comparando `fecha_limite < date.today()`.
+- **DEF-03 (Media):** Validación previa al cancelar apartados para rechazar cancelaciones duplicadas o de apartados vigentes/en espera, evitando inflar el inventario.
+- **OBS-01 (Parcial):** Validación de nombre completo exacto en `/login` (la contraseña con hash se pospone por alcance de RF-15 y esquema de BD).
+- **OBS-02 (Aceptada):** Límite de anticipo al precio pactado de la prenda (`anticipo <= precio`) al registrar apartados.
