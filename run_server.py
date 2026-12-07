@@ -1024,7 +1024,7 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
                 nuevo_folio = int(db.query_one("SELECT COALESCE(MAX(id_apartado), 100) + 1 AS next_id FROM APARTADO;")["next_id"])
                 nuevo_pago_id = int(db.query_one("SELECT COALESCE(MAX(id_pago), 500) + 1 AS next_p FROM PAGO;")["next_p"])
 
-                hoy = date(2026, 10, 22)
+                hoy = date.today()
                 limite = hoy + timedelta(days=30)
 
                 if int(prenda["existencia"]) > 0 and accion != "especial":
@@ -1134,7 +1134,7 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
                     return
 
                 nuevo_pago_id = int(db.query_one("SELECT COALESCE(MAX(id_pago), 500) + 1 AS next_p FROM PAGO;")["next_p"])
-                hoy = date(2026, 11, 11).isoformat()
+                hoy = date.today().isoformat()
                 if saldo > 0:
                     db.execute(
                         "INSERT INTO PAGO (id_pago, monto, fecha, tipo, id_apartado) VALUES (?, ?, ?, 'Liquidacion', ?);",
@@ -1204,7 +1204,7 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
                     nuevo_id_entrada = int(
                         db.query_one("SELECT COALESCE(MAX(id_entrada), 300) + 1 AS next_e FROM ENTRADA_MERCANCIA;")["next_e"]
                     )
-                    hoy_str = date(2026, 11, 11).isoformat()
+                    hoy_str = date.today().isoformat()
 
                     if existente:
                         id_prenda_dest = int(existente["id_prenda"])
