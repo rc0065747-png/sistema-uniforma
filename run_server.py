@@ -544,16 +544,19 @@ def render_vencimientos(
     uid = int(usuario_activo["id_usuario"])
     todos = listar_apartados_detallados()
     prendas_catalogo = listar_prendas()
-    fecha_ref = date(2026, 10, 22)
+    fecha_ref = date.today()
 
     vencidos = []
     for a in todos:
-        if a["estado"] == "Vencido":
-            try:
-                f_lim = date.fromisoformat(str(a["fecha_limite"]))
-                dias = max(1, (fecha_ref - f_lim).days)
-            except Exception:
-                dias = 5
+        if a["estado"] in ("Cancelado", "Entregado", "En espera"):
+            continue
+        try:
+            f_lim = date.fromisoformat(str(a["fecha_limite"]))
+        except Exception:
+            f_lim = None
+        es_vencido = (a["estado"] == "Vencido") or (f_lim is not None and f_lim < fecha_ref)
+        if es_vencido:
+            dias = max(1, (fecha_ref - f_lim).days) if f_lim is not None else 1
             a["dias_exceso"] = dias
             vencidos.append(a)
 
