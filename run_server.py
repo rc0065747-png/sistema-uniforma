@@ -7,9 +7,11 @@ Servidor Web Autónomo del Sistema Uniforma (Equipo 16) — Cero Dependencias Ex
 - Pantalla 3 (/vencimientos): Panel exclusivo del Gerente para agregar producto nuevo / entrada de mercancía actualizando existencias en BD (PRENDA y ENTRADA_MERCANCIA) y gestionar vencimientos (> 30 días).
 """
 import html as html_lib
+import secrets
 import sys
 from datetime import date, timedelta
 from decimal import Decimal
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -55,12 +57,23 @@ def esc(val) -> str:
     return html_lib.escape(str(val if val is not None else ""))
 
 
-def obtener_usuario_sesion(user_id: int):
+SESSION_COOKIE_NAME = "uniforma_session"
+ACTIVE_SESSIONS: dict[str, int] = {}
+
+
+def obtener_usuario_por_id(user_id: int):
     usuarios = listar_usuarios()
     for u in usuarios:
         if int(u["id_usuario"]) == int(user_id):
             return u
-    return usuarios[0] if usuarios else {"id_usuario": 101, "nombre": "Carlos Méndez", "rol": "Vendedor"}
+    return None
+
+
+def obtener_usuario_sesion(user_id: int):
+    u = obtener_usuario_por_id(user_id)
+    if u:
+        return u
+    return {"id_usuario": 101, "nombre": "Carlos Méndez", "rol": "Vendedor"}
 
 
 def _sidebar_html(user_id: int, active: str) -> str:
@@ -74,12 +87,12 @@ def _sidebar_html(user_id: int, active: str) -> str:
                 </div>
             </div>
             <nav class="sidebar-nav">
-                <a href="/login?user_id={user_id}" class="sidebar-link {'active' if active == 'login' else ''}">Iniciar sesión</a>
-                <a href="/registrar-apartado?user_id={user_id}" class="sidebar-link {'active' if active == 'registrar' else ''}">Registrar apartado</a>
-                <a href="/liquidar?user_id={user_id}" class="sidebar-link {'active' if active == 'liquidar' else ''}">Liquidar y entregar</a>
-                <a href="/vencimientos?user_id={user_id}" class="sidebar-link {'active' if active == 'vencimientos' else ''}">Gerencia e Inventario</a>
+                <a href="/login" class="sidebar-link {'active' if active == 'login' else ''}">Iniciar sesión</a>
+                <a href="/registrar-apartado" class="sidebar-link {'active' if active == 'registrar' else ''}">Registrar apartado</a>
+                <a href="/liquidar" class="sidebar-link {'active' if active == 'liquidar' else ''}">Liquidar y entregar</a>
+                <a href="/vencimientos" class="sidebar-link {'active' if active == 'vencimientos' else ''}">Gerencia e Inventario</a>
                 <div class="sidebar-divider"></div>
-                <a href="/login?limpiar=1" class="sidebar-link">Cerrar sesión</a>
+                <a href="/logout" class="sidebar-link">Cerrar sesión</a>
             </nav>
         </aside>
     """
@@ -95,6 +108,9 @@ def render_login(qs: dict, msg_exito: bool = False, msg_error: str = "", usuario
         form_rol = str(usuario_activo["rol"])
     else:
         form_id, form_nombre, form_rol = "101", "Carlos Méndez", "Vendedor"
+
+    if not msg_error and qs.get("requiere_sesion", [""])[0] == "1":
+        msg_error = "Debe iniciar sesión con credenciales válidas para acceder a los módulos del sistema."
 
     err_html = ""
     if msg_error:
@@ -238,7 +254,7 @@ def render_registrar_apartado(
         btns_html = f"""
             <button type="submit" name="accion" value="apartado" class="btn btn-blue" style="flex: 1.2;">Registrar apartado</button>
             <button type="submit" name="accion" value="especial" class="btn btn-outline" style="flex: 1; border-color: #2563EB; color: #2563EB;">Pedido especial</button>
-            <a href="/registrar-apartado?user_id={uid}" class="btn btn-outline" style="flex: 0.9;">Cancelar</a>
+            <a href="/registrar-apartado" class="btn btn-outline" style="flex: 0.9;">Cancelar</a>
         """
     else:
         avail_cls = "avail-card sin-stock"
@@ -251,7 +267,7 @@ def render_registrar_apartado(
         """
         btns_html = f"""
             <button type="submit" name="accion" value="especial" class="btn btn-amber" style="flex: 1.5;">Registrar pedido especial</button>
-            <a href="/registrar-apartado?user_id={uid}" class="btn btn-outline" style="flex: 0.9;">Cancelar</a>
+            <a href="/registrar-apartado" class="btn btn-outline" style="flex: 0.9;">Cancelar</a>
         """
 
     res_html = ""
@@ -300,8 +316,7 @@ def render_registrar_apartado(
                     <section class="step-card">
                         <div class="step-card-title" style="color: #1E3A8A;">1. Prenda solicitada</div>
                         <form action="/registrar-apartado" method="get" style="display: grid; grid-template-columns: 1.5fr 0.8fr auto; gap: 10px; align-items: end;">
-                            <input type="hidden" name="user_id" value="{uid}">
-                            <div class="form-group">
+                                                        <div class="form-group">
                                 <label for="modelo">Modelo</label>
                                 <select id="modelo" name="modelo" class="form-control">{opts_modelo}</select>
                             </div>
@@ -320,8 +335,7 @@ def render_registrar_apartado(
                 </div>
 
                 <form action="/registrar-apartado" method="post">
-                    <input type="hidden" name="user_id" value="{uid}">
-                    <input type="hidden" name="id_prenda" value="{int(prenda_actual['id_prenda'])}">
+                                        <input type="hidden" name="id_prenda" value="{int(prenda_actual['id_prenda'])}">
                     <section class="step-card">
                         <div class="step-card-title" style="color: #1E3A8A;">2. Datos del cliente</div>
                         <div class="field-grid-3">
@@ -406,7 +420,7 @@ def render_liquidar(
                 <td>{esc(a['fecha_limite'])}</td>
                 <td>{pill}</td>
                 <td style="text-align: right;">
-                    <a href="/liquidar?user_id={uid}&q={esc(q)}&folio={int(a['id_apartado'])}" class="{btn_cls}" style="padding: 4px 12px; font-size: 12px;">{btn_txt}</a>
+                    <a href="/liquidar?q={esc(q)}&folio={int(a['id_apartado'])}" class="{btn_cls}" style="padding: 4px 12px; font-size: 12px;">{btn_txt}</a>
                 </td>
             </tr>
         """
@@ -444,13 +458,12 @@ def render_liquidar(
                     </div>
                 </div>
                 <form action="/liquidar" method="post" style="display: grid; grid-template-columns: auto 150px 1fr auto; gap: 10px; align-items: center;">
-                    <input type="hidden" name="user_id" value="{uid}">
-                    <input type="hidden" name="id_apartado" value="{int(apartado_sel['id_apartado'])}">
+                                        <input type="hidden" name="id_apartado" value="{int(apartado_sel['id_apartado'])}">
                     <input type="hidden" name="q" value="{esc(q)}">
                     <label for="pago_recibido" style="font-size: 13px; font-weight: 700;">Pago recibido *</label>
                     <input type="number" step="0.01" id="pago_recibido" name="pago_recibido" value="{float(apartado_sel['saldo_pendiente']):.2f}" class="form-control" required>
                     <button type="submit" class="btn btn-green">Liquidar y entregar</button>
-                    <a href="/liquidar?user_id={uid}" class="btn btn-outline">Cancelar</a>
+                    <a href="/liquidar" class="btn btn-outline">Cancelar</a>
                 </form>
             </section>
         """
@@ -477,7 +490,7 @@ def render_liquidar(
             </div>
         """
 
-    ver_todos_btn = f'<a href="/liquidar?user_id={uid}&q=" class="btn btn-outline">Ver todos</a>' if q else ""
+    ver_todos_btn = f'<a href="/liquidar?q=" class="btn btn-outline">Ver todos</a>' if q else ""
 
     doc = f"""<!DOCTYPE html>
 <html lang="es">
@@ -500,8 +513,7 @@ def render_liquidar(
                 <section class="step-card">
                     <div class="step-card-title">Buscar cliente (nombre o teléfono)</div>
                     <form action="/liquidar" method="get" style="display: grid; grid-template-columns: 1fr auto auto; gap: 10px;">
-                        <input type="hidden" name="user_id" value="{uid}">
-                        <input type="text" name="q" value="{esc(q)}" placeholder="Ingrese nombre o teléfono del cliente" class="form-control">
+                                                <input type="text" name="q" value="{esc(q)}" placeholder="Ingrese nombre o teléfono del cliente" class="form-control">
                         <button type="submit" class="btn btn-blue">Buscar</button>
                         {ver_todos_btn}
                     </form>
@@ -644,7 +656,7 @@ def render_vencimientos(
                     <td style="color: var(--red); font-weight: 700;">+{int(v['dias_exceso'])} días</td>
                     <td><span class="pill pill-red">Vencido</span></td>
                     <td style="text-align: right;">
-                        <a href="/vencimientos?user_id={uid}&folio={int(v['id_apartado'])}" class="{b_cls}" style="padding: 4px 12px; font-size: 12px;">{b_txt}</a>
+                        <a href="/vencimientos?folio={int(v['id_apartado'])}" class="{b_cls}" style="padding: 4px 12px; font-size: 12px;">{b_txt}</a>
                     </td>
                 </tr>
             """
@@ -677,8 +689,7 @@ def render_vencimientos(
                         Al cancelar el apartado, la prenda regresará automáticamente al inventario disponible.
                     </p>
                     <form action="/vencimientos" method="post" class="btn-row">
-                        <input type="hidden" name="user_id" value="{uid}">
-                        <input type="hidden" name="id_apartado" value="{int(vencido_sel['id_apartado'])}">
+                                                <input type="hidden" name="id_apartado" value="{int(vencido_sel['id_apartado'])}">
                         <button type="submit" name="accion" value="cancelar" class="btn btn-red" style="flex: 1.3;">Confirmar cancelación y liberar prenda</button>
                         <button type="submit" name="accion" value="conservar" class="btn btn-outline" style="flex: 1;">Conservar / Regresar</button>
                     </form>
@@ -693,8 +704,7 @@ def render_vencimientos(
                     Ingrese los datos de la prenda que llegó al almacén. Si el modelo y talla ya existen en el catálogo, se sumará la cantidad recibida a las existencias actuales; si es un producto nuevo, se agregará automáticamente al inventario.
                 </p>
                 <form action="/vencimientos" method="post">
-                    <input type="hidden" name="user_id" value="{uid}">
-                    <input type="hidden" name="accion" value="registrar_mercancia">
+                                        <input type="hidden" name="accion" value="registrar_mercancia">
                     <div class="field-grid-4">
                         <div class="form-group">
                             <label for="modelo_nuevo">Modelo de la prenda / producto *</label>
@@ -716,7 +726,7 @@ def render_vencimientos(
                     </div>
                     <div class="btn-row">
                         <button type="submit" class="btn btn-blue">Guardar producto y actualizar existencias</button>
-                        <a href="/vencimientos?user_id={uid}" class="btn btn-outline">Limpiar campos</a>
+                        <a href="/vencimientos" class="btn btn-outline">Limpiar campos</a>
                     </div>
                 </form>
 
@@ -777,14 +787,49 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
     def log_message(self, format_str, *args):
         print(f"INFO:     {self.address_string()} - \"{format_str % args}\"")
 
-    def _send_html(self, body: bytes):
+    def _get_session_token(self):
+        raw_cookie = self.headers.get("Cookie", "")
+        if not raw_cookie:
+            return None
+        cookie = SimpleCookie()
         try:
-            self.send_response(200)
+            cookie.load(raw_cookie)
+        except Exception:
+            return None
+        morsel = cookie.get(SESSION_COOKIE_NAME)
+        return morsel.value if morsel else None
+
+    def _get_authenticated_user(self):
+        token = self._get_session_token()
+        if not token:
+            return None
+        uid = ACTIVE_SESSIONS.get(token)
+        if uid is None:
+            return None
+        return obtener_usuario_por_id(uid)
+
+    def _send_html(self, body: bytes, status: int = 200, set_cookie: str = None):
+        try:
+            self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            if set_cookie:
+                self.send_header("Set-Cookie", set_cookie)
             self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(body)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            pass
+
+    def _redirect(self, location: str, set_cookie: str = None):
+        try:
+            self.send_response(302)
+            self.send_header("Location", location)
+            if set_cookie:
+                self.send_header("Set-Cookie", set_cookie)
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             pass
 
@@ -812,15 +857,32 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
-        try:
-            user_id = int(qs.get("user_id", [str(DEFAULT_USER_ID)])[0])
-        except ValueError:
-            user_id = DEFAULT_USER_ID
-
-        if path in ("/", "/login", "/logout"):
-            u = obtener_usuario_sesion(user_id) if "user_id" in qs else None
-            self._send_html(render_login(qs, usuario_activo=u))
+        if path == "/logout":
+            tok = self._get_session_token()
+            if tok:
+                ACTIVE_SESSIONS.pop(tok, None)
+            clear_cookie = f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+            self._redirect("/login?limpiar=1", set_cookie=clear_cookie)
             return
+
+        if path in ("/", "/login"):
+            clear_cookie = None
+            if qs.get("limpiar", [""])[0]:
+                tok = self._get_session_token()
+                if tok:
+                    ACTIVE_SESSIONS.pop(tok, None)
+                clear_cookie = f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+                u = None
+            else:
+                u = self._get_authenticated_user()
+            self._send_html(render_login(qs, usuario_activo=u), set_cookie=clear_cookie)
+            return
+
+        usuario_activo = self._get_authenticated_user()
+        if not usuario_activo:
+            self._redirect("/login?requiere_sesion=1")
+            return
+        user_id = int(usuario_activo["id_usuario"])
 
         if path in ("/registrar-apartado", "/conexion-bd"):
             modelo_q = unquote(qs.get("modelo", [""])[0])
@@ -847,7 +909,7 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
             self._send_html(render_vencimientos(user_id, folio_sel=folio))
             return
 
-        self._send_html(render_login(qs))
+        self._redirect("/login")
 
     def do_POST(self):
         parsed = urlparse(self.path)
@@ -855,11 +917,6 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         raw_body = self.rfile.read(length).decode("utf-8", errors="ignore")
         form = {k: v[0] for k, v in parse_qs(raw_body, keep_blank_values=True).items()}
-        try:
-            user_id = int(form.get("user_id", DEFAULT_USER_ID))
-        except ValueError:
-            user_id = DEFAULT_USER_ID
-
         if path == "/login":
             id_in = form.get("id_usuario", "").strip()
             nombre_in = form.get("nombre", "").strip()
@@ -874,8 +931,10 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
             finally:
                 db.close()
 
-            if not row or row["rol"].lower() != rol_in.lower() or not nombre_in or nombre_in.lower() not in row["nombre"].lower():
-                err = "Las credenciales ingresadas no son válidas. Verifique sus datos e intente nuevamente."
+            nombre_norm = " ".join(nombre_in.split()).lower()
+            nombre_bd_norm = " ".join(row["nombre"].split()).lower() if row else ""
+            if not row or row["rol"].lower() != rol_in.lower() or not nombre_norm or nombre_norm != nombre_bd_norm:
+                err = "Las credenciales ingresadas no son válidas. Verifique ID, nombre completo exacto y rol e intente nuevamente."
                 self._send_html(
                     render_login(
                         {},
@@ -886,13 +945,17 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
                 )
                 return
 
-            self._send_html(
-                render_registrar_apartado(
-                    int(row["id_usuario"]),
-                    bienvenida=True,
-                )
-            )
+            token = secrets.token_urlsafe(32)
+            ACTIVE_SESSIONS[token] = int(row["id_usuario"])
+            cookie_val = f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/"
+            self._redirect("/registrar-apartado?bienvenida=1", set_cookie=cookie_val)
             return
+
+        usuario_activo = self._get_authenticated_user()
+        if not usuario_activo:
+            self._redirect("/login?requiere_sesion=1")
+            return
+        user_id = int(usuario_activo["id_usuario"])
 
         if path in ("/registrar-apartado", "/conexion-bd/registrar-apartado"):
             id_prenda = int(form.get("id_prenda", 10))
