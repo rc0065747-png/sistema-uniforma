@@ -1110,6 +1110,22 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
                     """,
                     (id_apartado,),
                 )
+                if not ap:
+                    err = {
+                        "titulo": "Apartado no encontrado",
+                        "detalle": f"No existe el folio #{id_apartado}.",
+                    }
+                    self._send_html(render_liquidar(user_id, q=q, msg_error=err))
+                    return
+
+                if ap["estado"] in ("Cancelado", "Entregado"):
+                    err = {
+                        "titulo": f"Apartado {ap['estado'].lower()}",
+                        "detalle": f"El folio #{id_apartado} ya se encuentra en estado {ap['estado']} y no admite nuevos pagos.",
+                    }
+                    self._send_html(render_liquidar(user_id, q=q, folio_sel=id_apartado, msg_error=err))
+                    return
+
                 if ap["estado"] == "Vencido":
                     err = {
                         "titulo": "Apartado vencido",
@@ -1288,13 +1304,46 @@ class UniformaHTTPHandler(BaseHTTPRequestHandler):
             try:
                 ap = db.query_one(
                     """
-                    SELECT a.id_apartado, a.id_prenda, p.modelo, p.talla
+                    SELECT a.id_apartado, a.id_prenda, a.estado, a.fecha_limite, p.modelo, p.talla
                     FROM APARTADO a
                     INNER JOIN PRENDA p ON a.id_prenda = p.id_prenda
                     WHERE a.id_apartado = ?;
                     """,
                     (id_apartado,),
                 )
+                if not ap:
+                    err = {
+                        "titulo": "Apartado no encontrado",
+                        "detalle": f"No existe el apartado #{id_apartado:03d}. No se realizó ningún cambio en el inventario.",
+                    }
+                    self._send_html(render_vencimientos(user_id, msg_error=err))
+                    return
+
+                if ap["estado"] in ("Cancelado", "Entregado"):
+                    err = {
+                        "titulo": "Cancelación no permitida",
+                        "detalle": f"El apartado #{id_apartado:03d} ya se encuentra en estado {ap['estado']}. No puede cancelarse nuevamente ni duplicar el reintegro de inventario.",
+                    }
+                    self._send_html(render_vencimientos(user_id, msg_error=err))
+                    return
+
+                hoy_cancel = date.today()
+                try:
+                    f_lim_cancel = date.fromisoformat(str(ap["fecha_limite"]))
+                    esta_vencido = (ap["estado"] == "Vencido") or (
+                        ap["estado"] == "Disponible" and f_lim_cancel < hoy_cancel
+                    )
+                except Exception:
+                    esta_vencido = ap["estado"] == "Vencido"
+
+                if not esta_vencido:
+                    err = {
+                        "titulo": "Cancelación no permitida",
+                        "detalle": f"El apartado #{id_apartado:03d} (estado: {ap['estado']}, fecha límite: {ap['fecha_limite']}) no está vencido. Solo pueden cancelarse apartados con más de 30 días vencidos.",
+                    }
+                    self._send_html(render_vencimientos(user_id, msg_error=err))
+                    return
+
                 db.execute("UPDATE APARTADO SET estado = 'Cancelado' WHERE id_apartado = ?;", (id_apartado,))
                 db.execute(
                     """
